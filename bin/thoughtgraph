@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+/**
+ * thoughtgraph CLI
+ * 
+ * 从 markdown 笔记中自动发现跨文档关系
+ * 
+ * 用法:
+ *   thoughtgraph scan ./my-notes
+ *   thoughtgraph export --format mermaid
+ *   thoughtgraph types
+ */
+
+const { program } = require('commander');
+const path = require('path');
+const { scan } = require('../src/scanner');
+const { findEdges } = require('../src/edge-finder');
+const { exportJSON, exportMermaid, exportMarkdown } = require('../src/exporter');
+const { listTypes } = require('../src/types');
+
+program
+  .name('thoughtgraph')
+  .description('从 markdown 笔记中自动发现跨文档关系，构建带类型标注的知识图谱')
+  .version('0.1.0');
+
+program
+  .command('scan <directory>')
+  .description('扫描 markdown 文件夹，提取概念和关系')
+  .option('-o, --output <dir>', '输出目录', '.thoughtgraph')
+  .option('-p, --pattern <glob>', '文件匹配模式', '**/*.md')
+  .option('--min-confidence <n>', '最低置信度阈值', '0.3')
+  .option('--max-edges <n>', '最大边数', '5000')
+  .action(async (directory, options) => {
+    const absDir = path.resolve(directory);
+    console.log(`🔍 扫描: ${absDir}`);
+
+    // 1. 扫描提取概念
+    const { concepts, fileIndex, fileCount } = await scan(absDir, {
+      pattern: options.pattern,
+    });
+    console.log(`   找到 ${fileCount} 个 markdown 文件`);
+    console.log(`   提取 ${concepts.length} 个概念`);
+
+    // 2. 发现关系
+    const edges = findEdges(concepts, {
+      minConfidence: parseFloat(options.minConfidence),
+      maxEdges: parseInt(options.maxEdges),
+    });
+    console.log(`   发现 ${edges.length} 条关系`);
+
+    // 3. 统计关系类型
+    const typeCounts = {};
+    for (const e of edges) {
+      typeCounts[e.relation] = (typeCounts[e.relation] || 0) + 1;
+    }
+    const topTypes = Object.entries(typeCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10);
+    
+    console.log('\n📊 关系类型分布:');
+    for (const [type, count] of topTypes) {
+      const bar = '█'.repeat(Math.min(count, 50));
+      console.log(`   ${type.padEnd(18)} ${String(count).padStart(4)} ${bar}`);
+    }
+
+    // 4. 导出
+    const outputDir = path.resolve(options.output);
+    const result = exportJSON(concepts, edges, outputDir);
+    console.log(`\n✅ 已导出:`);
+    console.log(`   ${result.nodesFile} (${result.nodeCount} 节点)`);
+    console.log(`   ${result.edgesFile} (${result.edgeCount} 边)`);
+  });
+
+program
+  .command('export')
+  .description('从扫描结果生成可视化报告')
+  .option('-f, --format <format>', '输出格式: json | mermaid | md', 'md')
+  .option('-i, --input <dir>', '输入目录（.thoughtgraph）', '.thoughtgraph')
+  .option('-o, --output <file>', '输出文件')
+  .action((options) => {
+    const inputDir = path.resolve(options.input);
+    const nodesFile = path.join(inputDir, 'thoughtgraph-nodes.json');
+    const edgesFile = path.join(inputDir, 'thoughtgraph-edges.json');
+
+    if (!require('fs').existsSync(nodesFile)) {
+      console.error('❌ 未找到扫描结果。请先运行 thoughtgraph scan');
+      process.exit(1);
+    }
+
+    const concepts = JSON.parse(require('fs').readFileSync(nodesFile, 'utf8'));
+    const edges = JSON.parse(require('fs').readFileSync(edgesFile, 'utf8'));
+
+    let output;
+    switch (options.format) {
+      case 'mermaid':
+        output = exportMermaid(concepts, edges);
+        break;
+      case 'json':
+        output = JSON.stringify({ nodes: concepts, edges }, null, 2);
+        break;
+      case 'md':
+      default:
+        output = exportMarkdown(concepts, edges);
+        break;
+    }
+
+    if (options.output) {
+      require('fs').writeFileSync(options.output, output);
+      console.log(`✅ 已导出到 ${options.output}`);
+    } else {
+      console.log(output);
+    }
+  });
+
+program
+  .command('types')
+  .description('列出所有支持的关系类型')
+  .action(() => {
+    const types = listTypes();
+    for (const [category, items] of Object.entries(types)) {
+      console.log(`\n## ${category}`);
+      for (const item of items) {
+        console.log(`  ${item.id.padEnd(18)} ${item.label.padEnd(6)} ${item.description}`);
+      }
+    }
+  });
+
+program.parse();

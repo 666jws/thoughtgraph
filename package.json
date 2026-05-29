@@ -1,0 +1,25 @@
+{
+  "name": "thoughtgraph",
+  "version": "0.1.0",
+  "description": "从 markdown 笔记中发现跨文档关系，构建带类型标注的知识图谱",
+  "main": "src/index.js",
+  "bin": {
+    "thoughtgraph": "./bin/thoughtgraph"
+  },
+  "scripts": {
+    "test": "node test/run.js",
+    "scan": "node bin/thoughtgraph scan",
+    "export": "node bin/thoughtgraph export"
+  },
+  "keywords": ["knowledge-graph", "markdown", "notes", "relation-extraction", "causal"],
+  "license": "MIT",
+  "author": "寜",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "commander": "^12.0.0",
+    "gray-matter": "^4.0.3",
+    "glob": "^10.0.0"
+  }
+}
