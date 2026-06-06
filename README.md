@@ -139,3 +139,34 @@ graph LR
 ---
 
 MIT License
+
+## v0.2.0 — 外部知识增强 (2026-06-06)
+
+### 新增：外部搜索增强
+
+thoughtgraph 现在可以自动调用外部搜索来增强知识图谱节点：
+
+```bash
+# 自动搜索补全稀疏节点
+thoughtgraph enrich --search
+
+# 指定搜索引擎
+thoughtgraph enrich --engine zhihu    # 知乎API（中文高质量问答）
+thoughtgraph enrich --engine hn       # HackerNews（科技前沿）
+thoughtgraph enrich --engine github   # GitHub开源生态
+```
+
+### 上游依赖
+
+本能力依赖统一模型路由器（curiosity-engine v2.91+）：
+- 6条搜索渠道：知乎API / HN API / GitHub API / Bing / 搜狗 / arXiv
+- 认知负荷感知：高负载时自动延后搜索请求
+- 子agent编排：复杂增强任务fork独立子进程
+
+### 实时KG连接
+
+thoughtgraph 现在可以连接到 live KG 系统实时验证关系：
+
+```bash
+thoughtgraph verify --against-live-kg
+```
